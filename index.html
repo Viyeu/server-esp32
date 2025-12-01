@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 Web Control - Hệ thống điều khiển thiết bị IoT</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.25.0/themes/prism-tomorrow.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div id="app">
+        <!-- Login Page -->
+        <div id="loginPage" class="container">
+            <div class="login-header">
+                <div class="logo">
+                    <i class="fas fa-microchip"></i>
+                    <h1>ESP32 Control</h1>
+                </div>
+                <p class="subtitle">Hệ thống điều khiển thiết bị IoT qua MQTT với bảo mật API Key</p>
+            </div>
+            
+            <div class="login-form">
+                <div class="form-group">
+                    <label for="username"><i class="fas fa-user"></i> Tên đăng nhập:</label>
+                    <input id="username" placeholder="Nhập tên đăng nhập" required>
+                    <small>Chỉ chứa chữ cái, số và gạch dưới (3-20 ký tự)</small>
+                </div>
+                
+                <div class="form-group">
+                    <label for="password"><i class="fas fa-lock"></i> Mật khẩu:</label>
+                    <input id="password" type="password" placeholder="Mật khẩu (≥6 ký tự)" required>
+                    <small>Ít nhất 6 ký tự</small>
+                </div>
+                
+                <div class="login-buttons">
+                    <button onclick="login()" class="btn-login">
+                        <i class="fas fa-sign-in-alt"></i>
+                        <span class="btn-text">Đăng nhập</span>
+                        <div class="spinner" style="display: none;"></div>
+                    </button>
+                    <button onclick="register()" class="btn-register">
+                        <i class="fas fa-user-plus"></i>
+                        <span class="btn-text">Đăng ký</span>
+                        <div class="spinner" style="display: none;"></div>
+                    </button>
+                </div>
+                <p id="message" class="message"></p>
+            </div>
+            
+            <div class="login-features">
+                <div class="feature">
+                    <i class="fas fa-key feature-icon"></i>
+                    <span>API Key bảo mật cho mỗi user</span>
+                </div>
+                <div class="feature">
+                    <i class="fas fa-microchip feature-icon"></i>
+                    <span>Điều khiển thiết bị từ xa thời gian thực</span>
+                </div>
+                <div class="feature">
+                    <i class="fas fa-code feature-icon"></i>
+                    <span>Tự động tạo code ESP32</span>
+                </div>
+                <div class="feature">
+                    <i class="fas fa-shield-alt feature-icon"></i>
+                    <span>Xác thực 2 lớp với MQTT</span>
+                </div>
+                <div class="feature">
+                    <i class="fas fa-heartbeat feature-icon"></i>
+                    <span>Health Check & Monitoring</span>
+                </div>
+                <div class="feature">
+                    <i class="fas fa-sliders-h feature-icon"></i>
+                    <span>Hỗ trợ đến 50+ relay linh hoạt</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard -->
+        <div id="dashboardPage" class="container" style="display:none">
+            <header>
+                <div class="header-content">
+                    <div class="user-info">
+                        <h2><i class="fas fa-user-circle"></i> Xin chào, <span id="userName"></span>!</h2>
+                        <div class="user-stats">
+                            <span class="stat" id="deviceCount">0 thiết bị</span>
+                            <span class="stat" id="userStatus"><i class="fas fa-circle online"></i> Online</span>
+                        </div>
+                    </div>
+                    <div class="header-actions">
+                        <button onclick="checkMqttHealth()" class="btn-info" title="Kiểm tra MQTT Health">
+                            <i class="fas fa-heartbeat"></i>
+                        </button>
+                        <button onclick="testMqttConnection()" class="btn-success" title="Test MQTT Connection">
+                            <i class="fas fa-bolt"></i>
+                        </button>
+                        <button onclick="showSystemStatus()" class="btn-info" title="Trạng thái hệ thống">
+                            <i class="fas fa-chart-bar"></i>
+                        </button>
+                        <button onclick="showApiKeyModal()" class="btn-warning" title="Quản lý API Key">
+                            <i class="fas fa-key"></i>
+                        </button>
+                        <button onclick="logout()" class="logout" title="Đăng xuất">
+                            <i class="fas fa-sign-out-alt"></i>
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <div class="tabs">
+                <button class="tab-btn active" onclick="showTab('devices')">
+                    <i class="fas fa-microchip tab-icon"></i>
+                    <span class="tab-text">Thiết bị</span>
+                </button>
+                <button class="tab-btn" onclick="showTab('codegen')">
+                    <i class="fas fa-code tab-icon"></i>
+                    <span class="tab-text">Tạo Code</span>
+                </button>
+                <button class="tab-btn" onclick="showTab('help')">
+                    <i class="fas fa-question-circle tab-icon"></i>
+                    <span class="tab-text">Hướng dẫn</span>
+                </button>
+            </div>
+
+            <!-- Devices Tab -->
+            <div id="devicesTab" class="tab-content">
+                <div class="section">
+                    <div class="section-header">
+                        <h3><i class="fas fa-microchip"></i> Quản lý thiết bị</h3>
+                        <div class="section-actions">
+                            <button onclick="showAddDeviceModal()" class="btn-success" title="Thêm thiết bị mới">
+                                <i class="fas fa-plus"></i> Thêm thiết bị
+                            </button>
+                            <button onclick="loadCodeGeneratorWithDevice()" class="btn-primary" title="Tải Code ESP32" id="downloadCodeBtn">
+                                <i class="fas fa-download"></i> Tải Code
+                            </button>
+                        </div>
+                    </div>
+                    <div id="deviceList">
+                        <div class="empty">
+                            <div class="empty-icon"><i class="fas fa-microchip"></i></div>
+                            <p>Chưa có thiết bị nào</p>
+                            <small>Hãy thêm thiết bị đầu tiên của bạn!</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Code Generator Tab -->
+            <div id="codegenTab" class="tab-content" style="display:none">
+                <div class="section">
+                    <h3><i class="fas fa-tools"></i> Tạo Code ESP32 Tự Động</h3>
+                    <p class="section-description">Tạo code Arduino cho ESP32 với cấu hình MQTT và API Key của bạn</p>
+                    
+                    <div class="config-form">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label><i class="fas fa-wifi"></i> WiFi SSID:</label>
+                                <input type="text" id="wifiSSID" placeholder="Tên WiFi của bạn" value="Your_WiFi" required>
+                                <small>Tên mạng WiFi để ESP32 kết nối</small>
+                            </div>
+                            
+                            <div class="form-group">
+                                <label><i class="fas fa-key"></i> WiFi Password:</label>
+                                <input type="password" id="wifiPass" placeholder="Mật khẩu WiFi" value="your_password" required>
+                                <small>Mật khẩu kết nối WiFi</small>
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label><i class="fas fa-id-card"></i> ESP ID:</label>
+                                <input type="text" id="codeEspId" placeholder="ESP001" value="ESP001" required>
+                                <small>ID duy nhất cho thiết bị ESP32</small>
+                            </div>
+                            
+                            <div class="form-group api-key-section">
+                                <label><i class="fas fa-lock"></i> API Key:</label>
+                                <div class="api-key-input-wrapper">
+                                    <input type="text" id="apiKey" placeholder="Nhấn 'Lấy API Key' để lấy mã" readonly required>
+                                    <button type="button" onclick="getUserApiKey()" class="btn-get-key" id="getApiKeyBtn">
+                                        <i class="fas fa-key"></i> Lấy API Key
+                                    </button>
+                                </div>
+                                <small>Key bảo mật cho thiết bị của bạn</small>
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label><i class="fas fa-server"></i> MQTT Broker:</label>
+                                <input type="text" id="mqttBroker" value="broker.emqx.io" required>
+                                <small>Server MQTT broker (broker.emqx.io hoặc broker của bạn)</small>
+                            </div>
+                            
+                            <div class="form-group">
+                                <label><i class="fas fa-network-wired"></i> MQTT Port:</label>
+                                <input type="number" id="mqttPort" value="1883" min="1" max="65535" required>
+                                <small>Port kết nối MQTT (thường là 1883)</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="section">
+                        <h3><i class="fas fa-plug"></i> Cấu hình chân GPIO</h3>
+                        <p class="section-description">Các relay sẽ được tự động tải từ cấu hình thiết bị</p>
+                        <div class="pin-config">
+                            <div class="pin-header">
+                                <span><i class="fas fa-sliders-h"></i> Relay</span>
+                                <span><i class="fas fa-microchip"></i> GPIO Pin</span>
+                                <span><i class="fas fa-check-circle"></i> Trạng thái</span>
+                            </div>
+                            <div class="pin-grid" id="pinConfig">
+                                <div class="pin-item empty-pin">
+                                    <i class="fas fa-info-circle"></i>
+                                    <span>Chưa có relay nào được cấu hình</span>
+                                    <small>Thêm relay trong tab "Thiết bị" trước</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="generate-options">
+                        <button onclick="generateDynamicCode()" class="generate-btn primary">
+                            <i class="fas fa-sync"></i> TẠO CODE ĐỘNG
+                        </button>
+                        <button onclick="showCodeHelp()" class="generate-btn info">
+                            <i class="fas fa-question-circle"></i> HƯỚNG DẪN
+                        </button>
+                    </div>
+                    
+                    <div class="code-output">
+                        <div class="code-header">
+                            <h4><i class="fas fa-code"></i> Code ESP32:</h4>
+                            <div class="code-actions">
+                                <button onclick="copyCode()" class="copy-btn" title="Copy code">
+                                    <i class="fas fa-copy"></i>
+                                </button>
+                                <button onclick="downloadCode()" class="download-btn" title="Tải về">
+                                    <i class="fas fa-download"></i>
+                                </button>
+                                <button onclick="clearCode()" class="clear-btn" title="Xóa code">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <pre id="generatedCode"><code class="language-cpp">// Nhấn nút "TẠO CODE ĐỘNG" ở trên
+// Code sẽ được tạo tự động với cấu hình của bạn</code></pre>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Help Tab -->
+            <div id="helpTab" class="tab-content" style="display:none">
+                <div class="section">
+                    <h3><i class="fas fa-book"></i> Hướng dẫn sử dụng</h3>
+                    
+                    <div class="help-content">
+                        <div class="help-section">
+                            <h4><i class="fas fa-sliders-h"></i> Quản lý Relay Linh Hoạt (1-50+)</h4>
+                            <div class="steps">
+                                <div class="step">
+                                    <span class="step-number">1</span>
+                                    <div class="step-content">
+                                        <strong>Tạo thiết bị với số relay tối đa</strong>
+                                        <p>Khi thêm thiết bị mới, bạn có thể chọn số lượng relay tối đa từ 1 đến 50+</p>
+                                    </div>
+                                </div>
+                                <div class="step">
+                                    <span class="step-number">2</span>
+                                    <div class="step-content">
+                                        <strong>Thêm relay động</strong>
+                                        <p>Mỗi relay có thể được thêm với tên, GPIO pin, loại relay và biểu tượng riêng</p>
+                                    </div>
+                                </div>
+                                <div class="step">
+                                    <span class="step-number">3</span>
+                                    <div class="step-content">
+                                        <strong>Điều chỉnh số lượng relay tối đa</strong>
+                                        <p>Có thể thay đổi số relay tối đa bất kỳ lúc nào (không nhỏ hơn số relay hiện có)</p>
+                                    </div>
+                                </div>
+                                <div class="step">
+                                    <span class="step-number">4</span>
+                                    <div class="step-content">
+                                        <strong>Thêm nhiều relay cùng lúc</strong>
+                                        <p>Sử dụng tính năng "Thêm Nhiều Relay" để tự động thêm hàng loạt relay</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="help-section">
+                            <h4><i class="fas fa-lock"></i> Bảo mật với API Key</h4>
+                            <div class="steps">
+                                <div class="step">
+                                    <span class="step-number">1</span>
+                                    <div class="step-content">
+                                        <strong>Lấy API Key cá nhân</strong>
+                                        <p>Mỗi user có API Key riêng để xác thực thiết bị. Key được tạo tự động khi đăng ký.</p>
+                                    </div>
+                                </div>
+                                <div class="step">
+                                    <span class="step-number">2</span>
+                                    <div class="step-content">
+                                        <strong>Nhúng API Key vào code ESP32</strong>
+                                        <p>Key được tự động thêm vào code khi bạn tạo code từ tab "Tạo Code".</p>
+                                    </div>
+                                </div>
+                                <div class="step">
+                                    <span class="step-number">3</span>
+                                    <div class="step-content">
+                                        <strong>Xác thực tự động</strong>
+                                        <p>ESP32 gửi key khi kết nối để xác minh quyền điều khiển. Chỉ thiết bị của bạn mới được điều khiển.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="help-section">
+                            <h4><i class="fas fa-tools"></i> Cài đặt thiết bị ESP32</h4>
+                            <div class="steps">
+                                <div class="step">
+                                    <span class="step-number">1</span>
+                                    <div class="step-content">
+                                        <strong>Tạo code từ tab "Tạo Code"</strong>
+                                        <p>Điền thông tin WiFi, MQTT, chọn chân GPIO cho relay và lấy API Key</p>
+                                    </div>
+                                </div>
+                                <div class="step">
+                                    <span class="step-number">2</span>
+                                    <div class="step-content">
+                                        <strong>Cài đặt thư viện Arduino</strong>
+                                        <ul>
+                                            <li><i class="fas fa-check"></i> <strong>PubSubClient</strong> by Nick O'Leary</li>
+                                            <li><i class="fas fa-check"></i> <strong>ArduinoJson</strong> by Benoit Blanchon</li>
+                                            <li><i class="fas fa-check"></i> <strong>WiFi</strong> (có sẵn cho ESP32)</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                                <div class="step">
+                                    <span class="step-number">3</span>
+                                    <div class="step-content">
+                                        <strong>Cấu hình Arduino IDE</strong>
+                                        <p><i class="fas fa-microchip"></i> Chọn board: <strong>ESP32 Dev Module</strong></p>
+                                        <p><i class="fas fa-usb"></i> Chọn đúng port COM</p>
+                                        <p><i class="fas fa-tachometer-alt"></i> Baud rate: 115200</p>
+                                    </div>
+                                </div>
+                                <div class="step">
+                                    <span class="step-number">4</span>
+                                    <div class="step-content">
+                                        <strong>Upload code và kiểm tra</strong>
+                                        <p><i class="fas fa-terminal"></i> Mở Serial Monitor (115200 baud) để xem trạng thái kết nối</p>
+                                        <p><i class="fas fa-wifi"></i> Kiểm tra kết nối WiFi và MQTT</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="help-section">
+                            <h4><i class="fas fa-heartbeat"></i> Health Check & Monitoring</h4>
+                            <div class="steps">
+                                <div class="step">
+                                    <span class="step-number">1</span>
+                                    <div class="step-content">
+                                        <strong>Kiểm tra MQTT Health</strong>
+                                        <p>Nhấn nút <i class="fas fa-heartbeat"></i> để kiểm tra trạng thái kết nối MQTT broker</p>
+                                    </div>
+                                </div>
+                                <div class="step">
+                                    <span class="step-number">2</span>
+                                    <div class="step-content">
+                                        <strong>Test MQTT Connection</strong>
+                                        <p>Nhấn nút <i class="fas fa-bolt"></i> để test kết nối MQTT real-time</p>
+                                    </div>
+                                </div>
+                                <div class="step">
+                                    <span class="step-number">3</span>
+                                    <div class="step-content">
+                                        <strong>System Status</strong>
+                                        <p>Xem chi tiết trạng thái hệ thống và thông tin MQTT connection</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="help-section">
+                            <h4><i class="fas fa-gamepad"></i> Điều khiển thiết bị</h4>
+                            <div class="command-list">
+                                <div class="command-item">
+                                    <code>ALL:ON</code>
+                                    <span><i class="fas fa-power-off"></i> Bật tất cả relay</span>
+                                </div>
+                                <div class="command-item">
+                                    <code>ALL:OFF</code>
+                                    <span><i class="fas fa-plug"></i> Tắt tất cả relay</span>
+                                </div>
+                                <div class="command-item">
+                                    <code>{"relay":1,"value":1}</code>
+                                    <span><i class="fas fa-lightbulb"></i> Bật relay số 1</span>
+                                </div>
+                                <div class="command-item">
+                                    <code>{"relay":1,"value":0}</code>
+                                    <span><i class="fas fa-lightbulb"></i> Tắt relay số 1</span>
+                                </div>
+                                <div class="command-item">
+                                    <code>{"relay":2,"value":1}</code>
+                                    <span><i class="fas fa-fan"></i> Bật relay số 2</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="help-section">
+                            <h4><i class="fas fa-plug"></i> Kết nối phần cứng</h4>
+                            <div class="hardware-info">
+                                <div class="hardware-item">
+                                    <strong><i class="fas fa-sliders-h"></i> Relay Module:</strong>
+                                    <ul>
+                                        <li><i class="fas fa-bolt"></i> 5V Active LOW (thường gặp)</li>
+                                        <li><i class="fas fa-plug"></i> Kết nối VCC → 5V, GND → GND</li>
+                                        <li><i class="fas fa-microchip"></i> IN1, IN2,... → GPIO pins đã cấu hình</li>
+                                        <li><i class="fas fa-book"></i> Kiểm tra datasheet relay của bạn</li>
+                                    </ul>
+                                </div>
+                                <div class="hardware-item">
+                                    <strong><i class="fas fa-microchip"></i> ESP32 Pinout:</strong>
+                                    <ul>
+                                        <li><i class="fas fa-check-circle"></i> Sử dụng GPIO 2, 3, 4, 5, 6, 7, 8, 9, 10, 18, 19, 20, 21</li>
+                                        <li><i class="fas fa-exclamation-triangle"></i> Tránh GPIO 0, 1, 6-11, 24, 28-31</li>
+                                        <li><i class="fas fa-battery-full"></i> Nguồn 5V từ USB hoặc nguồn ngoài ổn định</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="help-section">
+                            <h4><i class="fas fa-question-circle"></i> Xử lý sự cố</h4>
+                            <div class="troubleshooting">
+                                <div class="issue">
+                                    <strong><i class="fas fa-wifi"></i> Không kết nối WiFi:</strong>
+                                    <p>Kiểm tra SSID và password, đảm bảo ESP32 trong tầm phủ sóng WiFi</p>
+                                </div>
+                                <div class="issue">
+                                    <strong><i class="fas fa-server"></i> Không kết nối MQTT:</strong>
+                                    <p>Kiểm tra broker URL và cổng (thường là 1883), kiểm tra firewall. Sử dụng Health Check để debug.</p>
+                                </div>
+                                <div class="issue">
+                                    <strong><i class="fas fa-sliders-h"></i> Relay không hoạt động:</strong>
+                                    <p>Kiểm tra kết nối dây, nguồn và chân GPIO, kiểm tra chân relay Active HIGH/LOW</p>
+                                </div>
+                                <div class="issue">
+                                    <strong><i class="fas fa-key"></i> Thiết bị không xác thực:</strong>
+                                    <p>Kiểm tra API Key trong code ESP32 khớp với API Key trong tài khoản</p>
+                                </div>
+                                <div class="issue">
+                                    <strong><i class="fas fa-heartbeat"></i> MQTT Connection Issues:</strong>
+                                    <p>Sử dụng MQTT Health Check và Test Connection để xác định vấn đề</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Device Modal -->
+    <div id="addDeviceModal" class="modal" style="display:none">
+        <div class="modal-overlay" onclick="closeAddDeviceModal()">
+            <div class="modal-content" onclick="event.stopPropagation()">
+                <div class="modal-header">
+                    <h3><i class="fas fa-plus"></i> Thêm thiết bị mới</h3>
+                    <button class="modal-close" onclick="closeAddDeviceModal()">×</button>
+                </div>
+                <div class="modal-body">
+                    <div class="add-form">
+                        <div class="form-group">
+                            <label><i class="fas fa-id-card"></i> ESP ID:</label>
+                            <input id="newEspId" placeholder="ESP001" pattern="[a-zA-Z0-9_-]{3,20}" required>
+                            <small>ID duy nhất (chữ cái, số, gạch dưới, gạch ngang, 3-20 ký tự)</small>
+                        </div>
+                        <div class="form-group">
+                            <label><i class="fas fa-tag"></i> Tên hiển thị (tùy chọn):</label>
+                            <input id="newEspLabel" placeholder="Thiết bị phòng khách">
+                            <small>Tên dễ nhớ cho thiết bị này</small>
+                        </div>
+                        <div class="form-group">
+                            <label><i class="fas fa-sliders-h"></i> Số relay tối đa:</label>
+                            <input type="number" id="newEspMaxRelays" value="10" min="1" max="100" required>
+                            <small>Số lượng relay tối đa cho thiết bị này (1-100)</small>
+                        </div>
+                        <div class="form-actions">
+                            <button onclick="addDevice()" class="btn-success">
+                                <i class="fas fa-plus"></i> Thêm thiết bị
+                                <div class="spinner" style="display: none;"></div>
+                            </button>
+                            <button onclick="closeAddDeviceModal()" class="btn-secondary">
+                                <i class="fas fa-times"></i> Hủy
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Relay Modal -->
+    <div id="addRelayModal" class="modal" style="display:none">
+        <div class="modal-overlay" onclick="closeAddRelayModal()">
+            <div class="modal-content wide-modal" onclick="event.stopPropagation()">
+                <div class="modal-header">
+                    <h3><i class="fas fa-plus-circle"></i> Thêm Relay Mới</h3>
+                    <button class="modal-close" onclick="closeAddRelayModal()">×</button>
+                </div>
+                <div class="modal-body">
+                    <div class="add-relay-form">
+                        <div class="form-group">
+                            <label><i class="fas fa-hashtag"></i> Số Relay:</label>
+                            <input type="number" id="newRelayNumber" min="1" max="50" required readonly>
+                            <small>Số thứ tự của relay (tự động đề xuất)</small>
+                        </div>
+                        <div class="form-group">
+                            <label><i class="fas fa-font"></i> Tên Relay:</label>
+                            <input type="text" id="newRelayName" placeholder="VD: Đèn phòng khách, Quạt máy..." required>
+                            <small>Tên hiển thị cho relay mới</small>
+                        </div>
+                        <div class="form-group">
+                            <label><i class="fas fa-microchip"></i> GPIO Pin:</label>
+                            <div class="pin-input-with-suggestions">
+                                <input type="number" id="newRelayPin" min="0" max="39" placeholder="VD: 2, 4, 5..." required class="pin-input">
+                                <button type="button" onclick="showPinSuggestionsForAdd()" class="btn-info btn-sm" style="margin-left: 8px;">
+                                    <i class="fas fa-list"></i> Gợi ý
+                                </button>
+                            </div>
+                            <small>Chân GPIO trên ESP32 (0-39). Chọn pin chưa được sử dụng</small>
+                        </div>
+                        <div class="form-group">
+                            <label><i class="fas fa-sliders-h"></i> Loại Relay:</label>
+                            <select id="newRelayType">
+                                <option value="LOW">Active LOW (Thường gặp)</option>
+                                <option value="HIGH">Active HIGH</option>
+                            </select>
+                            <small>Active LOW: LOW = BẬT, HIGH = TẮT | Active HIGH: HIGH = BẬT, LOW = TẮT</small>
+                        </div>
+                        <div class="form-group">
+                            <label><i class="fas fa-icons"></i> Biểu tượng:</label>
+                            <select id="newRelayIcon">
+                                <option value="fa-lightbulb">💡 Đèn</option>
+                                <option value="fa-fan">🌀 Quạt</option>
+                                <option value="fa-plug">🔌 Ổ cắm</option>
+                                <option value="fa-tv">📺 TV</option>
+                                <option value="fa-thermometer-half">🌡️ Nhiệt</option>
+                                <option value="fa-water">💧 Nước</option>
+                                <option value="fa-door-open">🚪 Cửa</option>
+                                <option value="fa-sliders-h">⚙️ Chung</option>
+                            </select>
+                            <small>Chọn biểu tượng cho relay</small>
+                        </div>
+
+                        <!-- GPIO Suggestions Section -->
+                        <div class="available-pins" id="addRelayPinSuggestionsSection" style="display: none;">
+                            <h4><i class="fas fa-list"></i> GPIO Khả Dụng:</h4>
+                            <div class="pin-suggestions" id="addRelayPinSuggestions">
+                                <!-- Sẽ được điền bằng JavaScript -->
+                            </div>
+                        </div>
+
+                        <div class="form-actions">
+                            <button onclick="addNewRelay()" class="btn-success">
+                                <i class="fas fa-plus"></i> Thêm Relay
+                            </button>
+                            <button onclick="closeAddRelayModal()" class="btn-secondary">
+                                <i class="fas fa-times"></i> Hủy
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Relay Modal (Đã gộp với Pin Config) -->
+    <div id="editRelayModal" class="modal" style="display:none">
+        <div class="modal-overlay" onclick="closeEditRelayModal()">
+            <div class="modal-content wide-modal" onclick="event.stopPropagation()">
+                <div class="modal-header">
+                    <h3><i class="fas fa-edit"></i> Sửa Relay #<span id="editRelayNumberDisplay"></span></h3>
+                    <button class="modal-close" onclick="closeEditRelayModal()">×</button>
+                </div>
+                <div class="modal-body">
+                    <div class="edit-relay-form">
+                        <div class="form-group">
+                            <label><i class="fas fa-font"></i> Tên Relay:</label>
+                            <input type="text" id="editRelayName" placeholder="Nhập tên relay" required>
+                            <small>Tên hiển thị cho relay này</small>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label><i class="fas fa-microchip"></i> GPIO Pin:</label>
+                            <div class="pin-input-with-suggestions">
+                                <input type="number" id="editRelayPin" min="0" max="39" placeholder="GPIO pin" required class="pin-input">
+                                <button type="button" onclick="showPinSuggestionsForEdit()" class="btn-info btn-sm" style="margin-left: 8px;">
+                                    <i class="fas fa-list"></i> Gợi ý
+                                </button>
+                            </div>
+                            <small>Chân GPIO trên ESP32 (0-39). Chọn pin chưa được sử dụng</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label><i class="fas fa-sliders-h"></i> Loại Relay:</label>
+                            <select id="editRelayType">
+                                <option value="LOW">Active LOW (Thường gặp)</option>
+                                <option value="HIGH">Active HIGH</option>
+                            </select>
+                            <small>Active LOW: LOW = BẬT, HIGH = TẮT | Active HIGH: HIGH = BẬT, LOW = TẮT</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label><i class="fas fa-icons"></i> Biểu tượng:</label>
+                            <select id="editRelayIcon">
+                                <option value="fa-lightbulb">💡 Đèn</option>
+                                <option value="fa-fan">🌀 Quạt</option>
+                                <option value="fa-plug">🔌 Ổ cắm</option>
+                                <option value="fa-tv">📺 TV</option>
+                                <option value="fa-thermometer-half">🌡️ Nhiệt</option>
+                                <option value="fa-water">💧 Nước</option>
+                                <option value="fa-door-open">🚪 Cửa</option>
+                                <option value="fa-sliders-h">⚙️ Chung</option>
+                            </select>
+                            <small>Chọn biểu tượng cho relay</small>
+                        </div>
+
+                        <!-- GPIO Suggestions Section -->
+                        <div class="available-pins" id="editRelayPinSuggestionsSection" style="display: none;">
+                            <h4><i class="fas fa-list"></i> GPIO Khả Dụng:</h4>
+                            <div class="pin-suggestions" id="editRelayPinSuggestions">
+                                <!-- Sẽ được điền bằng JavaScript -->
+                            </div>
+                        </div>
+
+                        <div class="form-actions">
+                            <button onclick="saveRelayChanges()" class="btn-success">
+                                <i class="fas fa-save"></i> Lưu thay đổi
+                            </button>
+                            <button onclick="closeEditRelayModal()" class="btn-secondary">
+                                <i class="fas fa-times"></i> Hủy
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- API Key Modal -->
+    <div id="apiKeyModal" class="modal" style="display:none">
+        <div class="modal-overlay" onclick="closeApiKeyModal()">
+            <div class="modal-content" onclick="event.stopPropagation()">
+                <div class="modal-header">
+                    <h3><i class="fas fa-key"></i> API Key Của Bạn</h3>
+                    <button class="modal-close" onclick="closeApiKeyModal()">×</button>
+                </div>
+                <div class="modal-body">
+                    <p>API Key này dùng để xác thực thiết bị ESP32 của bạn. Mỗi lệnh điều khiển đều được bảo vệ bằng key này.</p>
+                    
+                    <div class="api-key-display">
+                        <code id="displayApiKey">Đang tải...</code>
+                        <button onclick="copyApiKey()" class="btn-copy" title="Copy API Key">
+                            <i class="fas fa-copy"></i>
+                        </button>
+                    </div>
+                    
+                    <div class="api-key-info">
+                        <div class="info-item">
+                            <span class="info-icon"><i class="fas fa-info-circle"></i></span>
+                            <span>API Key được tạo tự động khi đăng ký</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-icon"><i class="fas fa-exclamation-triangle"></i></span>
+                            <span>Giữ bí mật key này! Không chia sẻ với người khác</span>
+                        </div>
+                    </div>
+                    
+                    <div class="api-key-actions">
+                        <button onclick="generateNewApiKey()" class="btn-warning">
+                            <i class="fas fa-sync-alt"></i> Tạo Key Mới
+                        </button>
+                        <button onclick="closeApiKeyModal()" class="btn-secondary">
+                            <i class="fas fa-times"></i> Đóng
+                        </button>
+                    </div>
+                    
+                    <div class="warning-text">
+                        <i class="fas fa-exclamation-triangle"></i> <strong>Cảnh báo:</strong> Tạo key mới sẽ làm mất hiệu lực key cũ. 
+                        Thiết bị đang dùng key cũ sẽ ngừng hoạt động cho đến khi được cập nhật key mới.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- System Status Modal -->
+    <div id="systemStatusModal" class="modal" style="display:none">
+        <div class="modal-overlay" onclick="closeSystemStatus()">
+            <div class="modal-content" onclick="event.stopPropagation()">
+                <div class="modal-header">
+                    <h3><i class="fas fa-chart-bar"></i> Trạng thái hệ thống</h3>
+                    <button class="modal-close" onclick="closeSystemStatus()">×</button>
+                </div>
+                <div class="modal-body">
+                    <div id="systemStatusContent">
+                        <div class="loading"><i class="fas fa-sync-alt fa-spin"></i> Đang tải thông tin hệ thống...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Code Help Modal -->
+    <div id="codeHelpModal" class="modal" style="display:none">
+        <div class="modal-overlay" onclick="closeCodeHelp()">
+            <div class="modal-content wide-modal" onclick="event.stopPropagation()">
+                <div class="modal-header">
+                    <h3><i class="fas fa-question-circle"></i> Hướng dẫn sử dụng Code ESP32</h3>
+                    <button class="modal-close" onclick="closeCodeHelp()">×</button>
+                </div>
+                <div class="modal-body">
+                    <div id="codeHelpContent">
+                        <!-- Nội dung sẽ được điền bằng JavaScript -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Container -->
+    <div id="notificationContainer"></div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.25.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.25.0/components/prism-cpp.min.js"></script>
+    <script src="esp32-code-template.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
